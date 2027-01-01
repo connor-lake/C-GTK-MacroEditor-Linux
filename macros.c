@@ -1,4 +1,5 @@
 #include "headers.h"
+#include <stdlib.h>
 
 int msleep(long m) {
     struct timespec rem;
@@ -17,11 +18,61 @@ struct event_device {
     int fd;
 };
 
+typedef struct {
+    float *delay;
+    GMainLoop *loop;
+    GtkWidget *entry;
+} delay_dialog_data;
+
+static void on_delay_ok_clicked(GtkButton *btn, gpointer user_data) {
+    (void)btn;
+    delay_dialog_data *d = user_data;
+    const char *text = gtk_editable_get_text(GTK_EDITABLE(d->entry));
+    *d->delay = (float)atof(text);
+    g_main_loop_quit(d->loop);
+}
+
+static float prompt_delay(GtkWindow *parent) {
+    GtkWidget *dialog = gtk_window_new();
+    gtk_window_set_title(GTK_WINDOW(dialog), "Input Delay");
+    gtk_window_set_modal(GTK_WINDOW(dialog), TRUE);
+    if (parent) {
+        gtk_window_set_transient_for(GTK_WINDOW(dialog), parent);
+    }
+    gtk_window_set_default_size(GTK_WINDOW(dialog), 250, 120);
+
+    GtkWidget *box = gtk_box_new(GTK_ORIENTATION_VERTICAL, 8);
+    gtk_widget_set_margin_top(box, 12);
+    gtk_widget_set_margin_bottom(box, 12);
+    gtk_widget_set_margin_start(box, 12);
+    gtk_widget_set_margin_end(box, 12);
+    gtk_window_set_child(GTK_WINDOW(dialog), box);
+
+    GtkWidget *label = gtk_label_new("Input Delay in ms:");
+    GtkWidget *entry = gtk_entry_new();
+    GtkWidget *btn = gtk_button_new_with_label("OK");
+
+    gtk_box_append(GTK_BOX(box), label);
+    gtk_box_append(GTK_BOX(box), entry);
+    gtk_box_append(GTK_BOX(box), btn);
+
+    float delay = 0.0f;
+    delay_dialog_data d = { &delay, g_main_loop_new(NULL, FALSE), entry };
+    g_signal_connect(btn, "clicked", G_CALLBACK(on_delay_ok_clicked), &d);
+
+    gtk_window_present(GTK_WINDOW(dialog));
+    g_main_loop_run(d.loop);
+
+    gtk_window_destroy(GTK_WINDOW(dialog));
+    g_main_loop_unref(d.loop);
+    return delay;
+}
+
 void create_macro(void **data) {
 
     GtkDropDown *drop = (GtkDropDown*)data[0];
     struct event_device *devices = (struct event_device*)data[1];
-    // GtkWidget *window = data[2]; -- this will be needed when an AlertDialog is used
+    GtkWidget *window = (GtkWidget*)data[2];
     g_print("Begin Reading User Inputs from %s\n", devices[gtk_drop_down_get_selected(drop)].path);
 
     int fd = open(devices[gtk_drop_down_get_selected(drop)].path, O_RDONLY);
@@ -31,6 +82,18 @@ void create_macro(void **data) {
     }
     
     g_print("Press Button on device %s you wish to be simulated\n", devices[gtk_drop_down_get_selected(drop)].path);
+
+    GtkWidget *reading_dialog = gtk_window_new();
+    gtk_window_set_title(GTK_WINDOW(reading_dialog), "Reading Input");
+    gtk_window_set_modal(GTK_WINDOW(reading_dialog), TRUE);
+    if (window) {
+        gtk_window_set_transient_for(GTK_WINDOW(reading_dialog), GTK_WINDOW(window));
+    }
+    gtk_window_set_child(GTK_WINDOW(reading_dialog), gtk_label_new("Reading inputs from device..."));
+    gtk_window_present(GTK_WINDOW(reading_dialog));
+    while (g_main_context_pending(NULL)) {
+        g_main_context_iteration(NULL, FALSE);
+    }
 
     struct input_event input;
     int code = -1;
@@ -55,9 +118,10 @@ void create_macro(void **data) {
      * New dialog, capture integer for ms delay
     */
     
-    float delay;
-    printf("Input Delay in ms: ");
-    scanf("%f", &delay);
+    gtk_window_destroy(GTK_WINDOW(reading_dialog));
+
+    float delay = prompt_delay(window ? GTK_WINDOW(window) : NULL);
+
     printf("Now Simulating Code %d on %s every %fms (CTRL+C to exit)\n", code, devices[gtk_drop_down_get_selected(drop)].path, delay);  
     struct libevdev *dev = NULL;
     int err;
@@ -138,10 +202,10 @@ static void init_window(GtkApplication *app) {
     gtk_grid_attach(GTK_GRID(grid), manage_macros_btn, 1,2,1,1);
 
     
-    void **data = malloc(sizeof(void*) * 2);
+    void **data = malloc(sizeof(void*) * 3);
     data[0] = deviceslist;
     data[1] = devices;
-    // data[2] = window; -- this will be needed when an alert dialog is used.
+    data[2] = window;
     g_signal_connect_swapped(create_macro_btn, "clicked", (GCallback) create_macro, data);
     gtk_window_present(GTK_WINDOW(window));
 }
