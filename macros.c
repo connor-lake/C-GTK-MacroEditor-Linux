@@ -105,19 +105,6 @@ void create_macro(void **data) {
     }
 
     g_print("KeyCode set: %d\n", code);
-    /**
-     * We need an AlertDialog here, it will look nicer
-     * for now ill just use inputs from stdin
-     * we need to figure out a way to create an alert dialog
-     * on this thread, because it just doesn't work as the GTK
-     * UI is frozen.
-     *
-     * For AlertDialog -- ]
-     * Say something like "reading inputs from device"
-     * Close dialog once input found
-     * New dialog, capture integer for ms delay
-    */
-    
     gtk_window_destroy(GTK_WINDOW(reading_dialog));
 
     float delay = prompt_delay(window ? GTK_WINDOW(window) : NULL);
